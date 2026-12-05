@@ -97,19 +97,38 @@
 const DATA = {"stages": [{"size": 4, "regions": [[2, 0, 1, 1], [2, 0, 1, 1], [2, 3, 3, 3], [2, 3, 3, 3]], "solution": [1, 3, 0, 2], "guides": 1, "tutorial": true, "members": [{"id": "ema", "name": "遠原恵茉"}, {"id": "tomomi", "name": "修道朋美"}, {"id": "enzaki", "name": "筑波苑斬"}, {"id": "aimi", "name": "慈蜂蔵愛夢"}]}, {"size": 5, "regions": [[2, 0, 1, 1, 1], [2, 0, 1, 1, 1], [2, 1, 1, 1, 1], [2, 2, 1, 3, 3], [4, 4, 4, 3, 3]], "solution": [1, 3, 0, 4, 2], "guides": 2, "members": [{"id": "ema", "name": "遠原恵茉"}, {"id": "tomomi", "name": "修道朋美"}, {"id": "enzaki", "name": "筑波苑斬"}, {"id": "aimi", "name": "慈蜂蔵愛夢"}, {"id": "katori", "name": "香取閃光丸"}]}, {"size": 5, "regions": [[0, 0, 0, 0, 0], [1, 1, 0, 0, 0], [1, 1, 1, 0, 2], [3, 1, 1, 0, 2], [3, 4, 4, 4, 2]], "solution": [3, 1, 4, 0, 2], "guides": 1, "members": [{"id": "enzaki", "name": "筑波苑斬"}, {"id": "aimi", "name": "慈蜂蔵愛夢"}, {"id": "katori", "name": "香取閃光丸"}, {"id": "mirai", "name": "筑波未来"}, {"id": "wanko", "name": "盛岡わんこ"}]}, {"size": 6, "regions": [[0, 0, 1, 1, 1, 1], [0, 0, 3, 1, 1, 1], [2, 3, 3, 3, 4, 4], [3, 3, 3, 5, 4, 4], [5, 5, 5, 5, 5, 4], [5, 5, 5, 5, 5, 4]], "solution": [1, 4, 0, 2, 5, 3], "guides": 1, "members": [{"id": "katori", "name": "香取閃光丸"}, {"id": "mirai", "name": "筑波未来"}, {"id": "wanko", "name": "盛岡わんこ"}, {"id": "hajio", "name": "寿立覇王"}, {"id": "ema", "name": "遠原恵茉"}, {"id": "tomomi", "name": "修道朋美"}]}, {"size": 6, "regions": [[1, 1, 1, 2, 0, 2], [1, 1, 1, 2, 2, 2], [1, 1, 1, 1, 2, 2], [1, 1, 3, 5, 5, 5], [4, 4, 3, 5, 5, 5], [4, 4, 4, 5, 5, 5]], "solution": [4, 1, 5, 2, 0, 3], "guides": 0, "members": [{"id": "wanko", "name": "盛岡わんこ"}, {"id": "hajio", "name": "寿立覇王"}, {"id": "ema", "name": "遠原恵茉"}, {"id": "tomomi", "name": "修道朋美"}, {"id": "enzaki", "name": "筑波苑斬"}, {"id": "aimi", "name": "慈蜂蔵愛夢"}]}, {"size": 7, "regions": [[2, 2, 0, 0, 0, 0, 1], [2, 2, 2, 6, 0, 3, 1], [2, 2, 2, 6, 0, 3, 3], [4, 4, 4, 6, 6, 3, 3], [4, 4, 4, 6, 6, 6, 3], [4, 4, 5, 5, 6, 6, 6], [4, 4, 4, 4, 6, 6, 6]], "solution": [3, 6, 1, 5, 0, 2, 4], "guides": 0, "members": [{"id": "ema", "name": "遠原恵茉"}, {"id": "tomomi", "name": "修道朋美"}, {"id": "enzaki", "name": "筑波苑斬"}, {"id": "aimi", "name": "慈蜂蔵愛夢"}, {"id": "katori", "name": "香取閃光丸"}, {"id": "mirai", "name": "筑波未来"}, {"id": "wanko", "name": "盛岡わんこ"}]}, {"size": 7, "regions": [[1, 0, 0, 3, 3, 3, 3], [1, 0, 3, 3, 3, 3, 3], [1, 0, 3, 3, 3, 2, 2], [1, 3, 3, 3, 3, 2, 2], [5, 5, 5, 5, 5, 5, 4], [5, 5, 5, 5, 5, 5, 5], [6, 6, 5, 5, 5, 5, 5]], "solution": [2, 0, 5, 3, 6, 4, 1], "guides": 0, "members": [{"id": "enzaki", "name": "筑波苑斬"}, {"id": "aimi", "name": "慈蜂蔵愛夢"}, {"id": "katori", "name": "香取閃光丸"}, {"id": "mirai", "name": "筑波未来"}, {"id": "wanko", "name": "盛岡わんこ"}, {"id": "hajio", "name": "寿立覇王"}, {"id": "ema", "name": "遠原恵茉"}]}]};
 const COLORS = ['#f6c6d8','#fde3ae','#cdeac0','#bde0fe','#d9c8f5','#ffd6ba','#b8ece0','#f9f0a8'];
 let stageIdx = 0, mode = 'place', hearts = 3, hints = 3, over = false, placed = {}, xmarks = new Set(), locked = new Set(), timerInt = null, seconds = 0, cleared = new Set(JSON.parse(localStorage.getItem('kosdoku_cleared_v2')||'[]'));
+let progress = {}; try{ progress = JSON.parse(localStorage.getItem('kosdoku_progress_v1')||'{}'); }catch(e){ progress = {}; }
+function saveProgress(){
+  if(over) return;
+  progress[stageIdx] = { placed: Object.keys(placed), xmarks: [...xmarks], hearts: hearts, hints: hints, seconds: seconds };
+  progress._last = stageIdx;
+  try{ localStorage.setItem('kosdoku_progress_v1', JSON.stringify(progress)); }catch(e){}
+}
+function clearProgress(i){ delete progress[i]; try{ localStorage.setItem('kosdoku_progress_v1', JSON.stringify(progress)); }catch(e){} }
 
 function sName(i){ return DATA.stages[i].tutorial? 'チュートリアル' : 'ステージ'+i; }
 function fmt(s){ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
-function startTimer(){ clearInterval(timerInt); seconds=0; document.getElementById('timer').textContent='0:00'; timerInt=setInterval(()=>{seconds++; document.getElementById('timer').textContent=fmt(seconds);},1000); }
+function startTimer(from){ clearInterval(timerInt); seconds=from||0; document.getElementById('timer').textContent=fmt(seconds); timerInt=setInterval(()=>{seconds++; document.getElementById('timer').textContent=fmt(seconds); if(seconds%5===0) saveProgress();},1000); }
 
-function loadStage(i){
+function loadStage(i, fresh){
   stageIdx=i; over=false; document.getElementById('overlay').classList.remove('show'); setStatus('', ''); const st=DATA.stages[i]; hearts=3; hints=3; placed={}; xmarks=new Set(); locked=new Set();
   // guides: reveal first `guides` solution cells
   for(let g=0; g<(st.guides||0); g++){ const r=g, c=st.solution[r]; placed[r+','+c]=true; locked.add(r+','+c); }
+  let restored=false, startSec=0;
+  if(!fresh && progress[i]){ const sv=progress[i];
+    (sv.placed||[]).forEach(k=>{ const pp=k.split(',').map(Number); if(st.solution[pp[0]]===pp[1]){ placed[k]=true; locked.add(k); } });
+    xmarks = new Set(sv.xmarks||[]);
+    if(typeof sv.hearts==='number') hearts=sv.hearts;
+    if(typeof sv.hints==='number') hints=sv.hints;
+    startSec = sv.seconds||0;
+    restored = Object.keys(placed).length > (st.guides||0) || xmarks.size>0;
+  }
   document.getElementById('stageLabel').textContent = sName(i)+'（'+st.size+'×'+st.size+'）';
-  renderStages(); renderMembers(); renderBoard(); setMode('place'); startTimer();
-  if(st.tutorial){ showOverlay('<div class="big">📖 チュートリアル</div><div class="detail" style="text-align:left">ルールは3つだけ！<br>① 各<b>色エリア</b>・各<b>行</b>・各<b>列</b>にメンバーを1人ずつ<br>② メンバー同士は<b>縦・横・斜めに隣り合わない</b><br>③ 置けないマスは<b>✕メモモード</b>で消していくと推理しやすいよ<br><br>チュートリアルでは間違えてもハートは減らないから、安心して触ってみてね。</div><button class="primary" onclick="hideOverlay()">▶ はじめる</button>'); }
-  setStatus(st.guides? 'お手本が'+st.guides+'人置いてあるよ。残りを推理してね！' : 'エリアの色とメンバーをよく見て推理しよう！', '');
+  renderStages(); renderMembers(); renderBoard(); setMode('place'); startTimer(startSec);
+  if(fresh) clearProgress(i);
+  saveProgress();
+  if(st.tutorial && !restored){ showOverlay('<div class="big">📖 チュートリアル</div><div class="detail" style="text-align:left">ルールは3つだけ！<br>① 各<b>色エリア</b>・各<b>行</b>・各<b>列</b>にメンバーを1人ずつ<br>② メンバー同士は<b>縦・横・斜めに隣り合わない</b><br>③ 置けないマスは<b>✕メモモード</b>で消していくと推理しやすいよ<br><br>チュートリアルでは間違えてもハートは減らないから、安心して触ってみてね。</div><button class="primary" onclick="hideOverlay()">▶ はじめる</button>'); }
+  if(restored) setStatus('💾 前回の途中から再開したよ！', 'good'); else setStatus(st.guides? 'お手本が'+st.guides+'人置いてあるよ。残りを推理してね！' : 'エリアの色とメンバーをよく見て推理しよう！', '');
 }
 document.getElementById('stageSelectBtn').onclick=()=>{ document.getElementById('stagePanel').classList.add('show'); };
 function renderStages(){
@@ -159,7 +178,7 @@ function hideOverlay(){ document.getElementById('overlay').classList.remove('sho
 function setMode(m){ mode=m; document.getElementById('modePlace').classList.toggle('active',m==='place'); document.getElementById('modeX').classList.toggle('active',m==='x'); }
 document.getElementById('modePlace').onclick=()=>setMode('place');
 document.getElementById('modeX').onclick=()=>setMode('x');
-document.getElementById('retryBtn').onclick=()=>loadStage(stageIdx);
+document.getElementById('retryBtn').onclick=()=>loadStage(stageIdx, true);
 document.getElementById('hintBtn').onclick=()=>{
   if(over) return;
   if(hints<=0){ setStatus('ヒントはもう無いよ', 'bad'); return; }
@@ -167,7 +186,7 @@ document.getElementById('hintBtn').onclick=()=>{
   const rest=[]; for(let r=0;r<st.size;r++){ const c=st.solution[r]; if(!placed[r+','+c]) rest.push([r,c]); }
   if(!rest.length) return;
   const [r,c]=rest[Math.floor(Math.random()*rest.length)];
-  hints--; renderMembers();
+  hints--; renderMembers(); saveProgress();
   const cell=document.getElementById('board').children[r*st.size+c];
   cell.classList.remove('hintflash'); void cell.offsetWidth; cell.classList.add('hintflash'); cell.style.outline='5px solid #ff9800'; cell.style.outlineOffset='-5px'; cell.style.zIndex='3';
   setStatus('💡 ヒント：'+st.members[st.regions[r][c]].name+' の正解マスが光ってるよ。自分でタップして置いてね！', 'good');
@@ -177,12 +196,12 @@ function tap(r,c,cell){
   if(over) return;
   const st=DATA.stages[stageIdx]; const key=r+','+c; const reg=st.regions[r][c];
   if(locked.has(key)) return;
-  if(placed[key]){ delete placed[key]; seX(); renderMembers(); renderBoard(); return; }
-  if(mode==='x'){ xmarks.has(key)? xmarks.delete(key) : xmarks.add(key); seX(); renderBoard(); return; }
+  if(placed[key]){ delete placed[key]; seX(); renderMembers(); renderBoard(); saveProgress(); return; }
+  if(mode==='x'){ xmarks.has(key)? xmarks.delete(key) : xmarks.add(key); seX(); renderBoard(); saveProgress(); return; }
   // place mode: judge
   if(st.solution[r]===c){
     placed[key]=true; locked.add(key); xmarks.delete(key); cell.classList.add('flash'); sePlace();
-    renderMembers(); renderBoard();
+    renderMembers(); renderBoard(); saveProgress();
     if(st.tutorial){ const nplaced=Object.keys(placed).length;
       const steps={2:'いい感じ！置いたメンバーの行・列・周り8マスには、もう誰も置けないよ。',3:'あと少し！迷ったら✕メモモードで「置けないマス」を消していこう。'};
       setStatus(steps[nplaced]||st.members[reg].name+' を配置！', 'good');
@@ -203,11 +222,11 @@ function tap(r,c,cell){
       setTimeout(renderBoard, 320);
       return;
     }
-    hearts--; seBad(); cell.classList.add('shake'); renderMembers();
+    hearts--; seBad(); cell.classList.add('shake'); renderMembers(); saveProgress();
     const b=document.getElementById('board'); b.classList.remove('badflash'); void b.offsetWidth; b.classList.add('badflash');
     if(navigator.vibrate) navigator.vibrate(120);
-    if(hearts<=0){ over=true; seOver(); clearInterval(timerInt); setStatus('ゲームオーバー…', 'bad');
-      setTimeout(()=>{ showOverlay('<div class="big">💔 ゲームオーバー</div><div class="detail">ハートが無くなっちゃった。<br>'+sName(stageIdx)+' を最初からやり直そう！</div><button class="danger" onclick="loadStage(stageIdx)">↺ もう一度挑戦</button><button onclick="hideOverlay()">盤面を見る</button>'); }, 500);
+    if(hearts<=0){ over=true; clearProgress(stageIdx); seOver(); clearInterval(timerInt); setStatus('ゲームオーバー…', 'bad');
+      setTimeout(()=>{ showOverlay('<div class="big">💔 ゲームオーバー</div><div class="detail">ハートが無くなっちゃった。<br>'+sName(stageIdx)+' を最初からやり直そう！</div><button class="danger" onclick="loadStage(stageIdx, true)">↺ もう一度挑戦</button><button onclick="hideOverlay()">盤面を見る</button>'); }, 500);
     }
     else setStatus('そこじゃないみたい… ハートが減ったよ（残り'+hearts+'）', 'bad');
     setTimeout(renderBoard, 320);
@@ -216,11 +235,11 @@ function tap(r,c,cell){
 function checkWin(){
   const st=DATA.stages[stageIdx];
   if(Object.keys(placed).length===st.size){
-    clearInterval(timerInt); cleared.add(stageIdx); localStorage.setItem('kosdoku_cleared_v2', JSON.stringify([...cleared]));
+    clearInterval(timerInt); cleared.add(stageIdx); localStorage.setItem('kosdoku_cleared_v2', JSON.stringify([...cleared])); clearProgress(stageIdx);
     renderStages(); over=true; seClear();
     setStatus(st.tutorial? '🎉 チュートリアル完了！' : '🎉 '+sName(stageIdx)+' クリア！', 'good');
     const hasNext = stageIdx+1<DATA.stages.length;
-    setTimeout(()=>{ showOverlay('<div class="big">'+(st.tutorial? '🎉 チュートリアル完了！' : '🎉 '+sName(stageIdx)+' クリア！')+'</div><div class="detail">タイム '+fmt(seconds)+'　ハート残り '+hearts+'<br>'+(hasNext?'この調子で次へ進もう！':'全ステージ制覇！お見事！')+'</div>'+(hasNext?'<button class="primary" onclick="loadStage(stageIdx+1)">▶ '+(st.tutorial? 'ステージ1へ' : '次のステージへ')+'</button>':'')+'<button onclick="loadStage(stageIdx)">↺ もう一度遊ぶ</button><button onclick="hideOverlay()">盤面を見る</button>'); }, 600);
+    setTimeout(()=>{ showOverlay('<div class="big">'+(st.tutorial? '🎉 チュートリアル完了！' : '🎉 '+sName(stageIdx)+' クリア！')+'</div><div class="detail">タイム '+fmt(seconds)+'　ハート残り '+hearts+'<br>'+(hasNext?'この調子で次へ進もう！':'全ステージ制覇！お見事！')+'</div>'+(hasNext?'<button class="primary" onclick="loadStage(stageIdx+1)">▶ '+(st.tutorial? 'ステージ1へ' : '次のステージへ')+'</button>':'')+'<button onclick="loadStage(stageIdx, true)">↺ もう一度遊ぶ</button><button onclick="hideOverlay()">盤面を見る</button>'); }, 600);
   }
 }
 
@@ -284,7 +303,8 @@ document.addEventListener('touchstart', (e)=>{ if(e.target.closest('#board')) { 
 let pressTimer=null;
 document.addEventListener('touchend', ()=>{ if(window.getSelection) window.getSelection().removeAllRanges(); }, {passive:true});
 
-loadStage(0);
+const startAt = (typeof progress._last==='number' && (progress._last<=1 || cleared.has(progress._last-1))) ? progress._last : 0;
+loadStage(startAt);
 </script>
 </body>
 </html>
