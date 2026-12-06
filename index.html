@@ -140,7 +140,7 @@ function renderMembers(){
   const st=DATA.stages[stageIdx]; const el=document.getElementById('members'); el.innerHTML='';
   st.members.forEach((m,r)=>{
     const d=document.createElement('div'); d.className='member'+(Object.keys(placed).some(k=>st.regions[+k.split(',')[0]][+k.split(',')[1]]===r)?' done':'');
-    d.innerHTML='<img src="+ICON_DATA[m.id]+"><span class="chip" style="background:'+COLORS[r]+'"></span>'+m.name;
+    d.innerHTML='<img src="'+ICON_DATA[m.id]+'"><span class="chip" style="background:'+COLORS[r]+'"></span>'+m.name;
     el.appendChild(d);
   });
   document.getElementById('hearts').textContent = '❤️'.repeat(hearts)+'🖤'.repeat(3-hearts);
