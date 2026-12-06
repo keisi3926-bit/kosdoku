@@ -105,7 +105,7 @@ const SE={
 // ===== game state =====
 const W=400, H=600, WALL=8, LINE_Y=110, DROP_Y=56;
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
-let pieces=[], score=0, best=+(localStorage.getItem('kuttsuke_best')||0);
+let pieces=[], rings=[], score=0, best=+(localStorage.getItem('kuttsuke_best')||0);
 let curTier=randTier(), nextTier=randTier(), aimX=W/2, canDrop=true, over=false, overTimer=0, particles=[];
 document.getElementById('best').textContent=best;
 function randTier(){ const w=[30,26,20,14,10]; let s=w.reduce((a,b)=>a+b,0), r=Math.random()*s; for(let i=0;i<w.length;i++){ r-=w[i]; if(r<=0) return i; } return 0; }
@@ -115,7 +115,7 @@ function updNext(){ document.getElementById('nextImg').src=ICON_DATA[CHAIN[nextT
 let uid=0;
 function spawn(tier,x){
   const m=CHAIN[tier];
-  pieces.push({id:uid++, tier, x, y:DROP_Y, vx:0, vy:0, r:m.r, born:performance.now(), mergedAt:0});
+  pieces.push({id:uid++, tier, x, y:DROP_Y, vx:0, vy:0, r:m.r, born:performance.now(), mergedAt:0, touched:false, aboveT:0, popAt:0});
 }
 function drop(){
   if(over||!canDrop) return;
@@ -148,6 +148,7 @@ function step(dt){
         const tm=a.r*a.r+b.r*b.r, aw=b.r*b.r/tm, bw=a.r*a.r/tm;
         a.x-=nx*overlap*2*aw; a.y-=ny*overlap*2*aw;
         b.x+=nx*overlap*2*bw; b.y+=ny*overlap*2*bw;
+        a.touched=true; b.touched=true;
         const rvx=b.vx-a.vx, rvy=b.vy-a.vy, vn=rvx*nx+rvy*ny;
         if(vn<0){
           const imp=-(1.12)*vn/2;
@@ -168,24 +169,32 @@ function step(dt){
       if(dead.has(j)) continue;
       const a=pieces[i], b=pieces[j];
       if(a.tier!==b.tier||a.tier>=CHAIN.length-1) continue;
-      const dx=b.x-a.x, dy=b.y-a.y, min=(a.r+b.r)*0.92;
+      const dx=b.x-a.x, dy=b.y-a.y, min=(a.r+b.r)*1.03;
       if(dx*dx+dy*dy < min*min){
         dead.add(i); dead.add(j);
         const nt=a.tier+1, m=CHAIN[nt];
-        born.push({id:uid++, tier:nt, x:(a.x+b.x)/2, y:(a.y+b.y)/2, vx:(a.vx+b.vx)/2, vy:(a.vy+b.vy)/2, r:m.r, born:performance.now(), mergedAt:performance.now()});
+        born.push({id:uid++, tier:nt, x:(a.x+b.x)/2, y:(a.y+b.y)/2, vx:(a.vx+b.vx)/2, vy:(a.vy+b.vy)/2, r:m.r, born:performance.now(), mergedAt:performance.now(), touched:true, aboveT:0, popAt:performance.now()});
         setScore(score + (nt+1)*(nt+2)/2*10);
         SE.merge(nt);
-        for(let k=0;k<10;k++) particles.push({x:(a.x+b.x)/2, y:(a.y+b.y)/2, vx:(Math.random()-.5)*260, vy:(Math.random()-.7)*260, life:.45, color:m.color});
+        for(let k=0;k<12;k++) particles.push({x:(a.x+b.x)/2, y:(a.y+b.y)/2, vx:(Math.random()-.5)*300, vy:(Math.random()-.7)*300, life:.5, color:m.color});
+        rings.push({x:(a.x+b.x)/2, y:(a.y+b.y)/2, r:m.r*0.5, vr:m.r*2.6, life:.32, max:.32, color:m.color});
         if(navigator.vibrate) navigator.vibrate(12);
         continue outer;
       }
     }
   }
   if(dead.size){ pieces=pieces.filter((_,i)=>!dead.has(i)).concat(born); }
-  // game over check
-  const now=performance.now();
-  const danger=pieces.some(p=> now-p.born>1200 && (p.y-p.r)<LINE_Y && Math.abs(p.vy)<60);
-  if(danger && !over){ overTimer+=dt; if(overTimer>1.6) gameOver(); } else overTimer=Math.max(0, overTimer-dt*1.5);
+  // game over check: settled (touched, slow) pieces above the line accumulate per-piece time
+  let anyDanger=false;
+  for(const p of pieces){
+    const speed=Math.hypot(p.vx,p.vy);
+    if(p.touched && (p.y-p.r)<LINE_Y && speed<240){ p.aboveT+=dt; anyDanger=true; if(p.aboveT>1.6 && !over){ gameOver(); break; } }
+    else p.aboveT=Math.max(0, p.aboveT-dt*2);
+  }
+  overTimer=anyDanger? Math.min(1.6, overTimer+dt) : Math.max(0, overTimer-dt*1.5);
+  // rings
+  rings=rings.filter(q=> (q.life-=dt)>0);
+  for(const q of rings) q.r+=q.vr*dt;
   // particles
   particles=particles.filter(q=> (q.life-=dt)>0);
   for(const q of particles){ q.x+=q.vx*dt; q.y+=q.vy*dt; q.vy+=500*dt; }
@@ -197,7 +206,7 @@ function gameOver(){
   document.getElementById('overlay').classList.add('show');
 }
 function reset(){
-  pieces=[]; particles=[]; setScore(0); over=false; overTimer=0;
+  pieces=[]; particles=[]; rings=[]; setScore(0); over=false; overTimer=0;
   curTier=randTier(); nextTier=randTier(); updNext(); canDrop=true;
   document.getElementById('overlay').classList.remove('show');
 }
@@ -221,17 +230,20 @@ function draw(){
     ctx.beginPath(); ctx.moveTo(x,DROP_Y+m.r); ctx.lineTo(x,H-WALL); ctx.stroke(); ctx.restore();
     drawPiece(x,DROP_Y,curTier,.92);
   }
-  for(const p of pieces) drawPiece(p.x,p.y,p.tier,1);
+  for(const q of rings){ ctx.globalAlpha=Math.max(0,q.life/q.max)*.9; ctx.strokeStyle=q.color; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(q.x,q.y,q.r,0,7); ctx.stroke(); ctx.globalAlpha=1; }
+  for(const p of pieces) drawPiece(p.x,p.y,p.tier,1,p);
   for(const q of particles){ ctx.globalAlpha=Math.max(0,q.life*2); ctx.fillStyle=q.color; ctx.beginPath(); ctx.arc(q.x,q.y,4,0,7); ctx.fill(); ctx.globalAlpha=1; }
 }
-function drawPiece(x,y,tier,alpha){
+function drawPiece(x,y,tier,alpha,p){
   const m=CHAIN[tier], im=IMGS[m.id];
+  let r=m.r;
+  if(p&&p.popAt){ const t=(performance.now()-p.popAt)/180; if(t<1) r=m.r*(1+0.28*(1-t)*(1-t)); }
   ctx.save(); ctx.globalAlpha=alpha;
-  ctx.beginPath(); ctx.arc(x,y,m.r,0,7); ctx.clip();
-  if(im.complete&&im.naturalWidth) ctx.drawImage(im, x-m.r, y-m.r, m.r*2, m.r*2);
+  ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.clip();
+  if(im.complete&&im.naturalWidth) ctx.drawImage(im, x-r, y-r, r*2, r*2);
   else { ctx.fillStyle=m.color; ctx.fill(); }
   ctx.restore();
-  ctx.save(); ctx.beginPath(); ctx.arc(x,y,m.r-1.5,0,7); ctx.lineWidth=3; ctx.strokeStyle=m.color; ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(x,y,r-1.5,0,7); ctx.lineWidth=3; ctx.strokeStyle=m.color; ctx.stroke(); ctx.restore();
 }
 let last=performance.now();
 function loop(now){
