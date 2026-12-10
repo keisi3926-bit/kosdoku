@@ -18,6 +18,14 @@
   #comboBar.show { opacity:1; transform:scale(1.08); }
   #comboBar .streak { color:#e07b39; font-size:15px; }
   #boardWrap { position:relative; width:min(94vw, 430px); margin:0 auto; }
+  .pop { position:absolute; transform:translate(-50%,-50%); font-weight:bold; color:#e07b39; font-size:24px; text-shadow:0 2px 0 #fff, 0 0 8px #fff; pointer-events:none; animation:popUp 1.1s ease-out forwards; z-index:5; white-space:nowrap; }
+  .pop.big { font-size:32px; color:#e05a4e; }
+  @keyframes popUp { 0% { opacity:0; margin-top:8px; } 15% { opacity:1; } 100% { opacity:0; margin-top:-34px; } }
+  #reaction { position:absolute; left:50%; top:38%; transform:translate(-50%,-50%) scale(.7); display:none; align-items:center; gap:10px; z-index:6; pointer-events:none; }
+  #reaction.show { display:flex; animation:reactIn 1.4s ease-out forwards; }
+  #reaction img { width:84px; height:84px; border-radius:50%; border:3px solid #fff; box-shadow:0 4px 18px rgba(0,0,0,.3); object-fit:cover; background:#fff; }
+  #reaction .bubble { background:#fff; border-radius:14px; padding:8px 14px; font-weight:bold; font-size:17px; color:#4a3421; box-shadow:0 4px 18px rgba(0,0,0,.25); }
+  @keyframes reactIn { 0% { opacity:0; transform:translate(-50%,-50%) scale(.7); } 12% { opacity:1; transform:translate(-50%,-50%) scale(1.05); } 22% { transform:translate(-50%,-50%) scale(1); } 80% { opacity:1; } 100% { opacity:0; transform:translate(-50%,-56%) scale(1); } }
   canvas#cv { width:100%; display:block; background:#fff8ef; border:3px solid #e8cf9f; border-radius:14px; touch-action:none; }
   #tray { display:flex; justify-content:center; gap:10px; margin-top:12px; }
   .slot { width:104px; height:104px; background:#fff; border:2px solid #f0dcc0; border-radius:14px; display:flex; align-items:center; justify-content:center; }
@@ -71,9 +79,9 @@
   <button id="muteBtn" title="サウンド ON/OFF">🔊</button>
 </div>
 <div id="comboBar"></div>
-<div id="boardWrap"><canvas id="cv" width="640" height="640"></canvas></div>
+<div id="boardWrap"><canvas id="cv" width="640" height="640"></canvas><div id="reaction"><img id="reactImg" alt=""><div class="bubble" id="reactText"></div></div></div>
 <div id="tray"></div>
-<div class="hint">ピースをドラッグして盤面に置きます（タップで選んでから盤面タップでもOK）。<br>行か列がそろうと消えます。続けて消すと連続コンボ、2ライン以上同時消しはマルチコンボ！</div>
+<div class="hint">ピースをドラッグして盤面に置きます（タップは選択のみ、その後盤面タップでも置けます）。<br>消せばコンボ開始、仕込み2手までOK。ドラッグ中に消えるラインは金色に光ります。</div>
 <button class="btn sub2" id="restartBtn">🔄 はじめから</button>
 
 <div id="overlay"><div class="card">
@@ -87,7 +95,7 @@
   <div class="brand">KEISHI'S ENTRANCE</div>
   <div class="ttl">俺上ブロック</div>
   <div class="faces" id="titleFaces"></div>
-  <div class="how">・ブロックをドラッグして 8×8 の盤面に置こう<br>・行か列がそろうと消えてスコアGET<br>・続けて消すと<b>連続コンボ</b>、同時2ライン以上は<b>マルチコンボ</b>で大ボーナス！<br>・どのピースも置けなくなったらゲームオーバー</div>
+  <div class="how">・盤面には最初からブロックが配置されています<br>・ブロックをドラッグして置き、行か列をそろえて消そう<br>・消すと<b>連続コンボ</b>開始。仕込みは2手までOK、3手以内にまた消せばコンボ継続！<br>・同時2ライン以上は<b>マルチコンボ</b>で大ボーナス＋キャラが反応<br>・どのピースも置けなくなったらゲームオーバー</div>
   <button id="startBtn">▶ スタート</button>
   <div class="note">画面をタップすると開始BGMが流れます</div>
 </div></div>
@@ -394,23 +402,85 @@ const SHAPES = [
 ];
 const N = 8;
 let board, tray, score, best = +(localStorage.getItem('oreueblocks_best')||0);
-let streak = 0, over = false, started = false, selected = -1;
+let streak = 0, grace = 0, over = false, started = false, selected = -1;
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const CS = 640 / N; // cell size in canvas px
-let drag = null; // {ti, cells, ch, px, py, tr, tc, ok}
+let drag = null; // {ti, piece, tr, tc, ok}
+let pendingDrag = null; // {ti, x0, y0} before movement threshold
 let clearFx = []; // {r,c,t}
-let lastTime = 0;
 
 function newPiece() {
   const cells = SHAPES[Math.floor(Math.random()*SHAPES.length)];
   const ch = CHARS[Math.floor(Math.random()*CHARS.length)];
   return { cells, ch, used:false };
 }
+function anyFullLine(b) {
+  for (let r=0;r<N;r++) if (b[r].every(v=>v)) return true;
+  for (let c=0;c<N;c++) { let f=true; for (let r=0;r<N;r++) if (!b[r][c]) f=false; if (f) return true; }
+  return false;
+}
+// generate a starting board like the original game: partially pre-filled, no completed lines
+function genBoard() {
+  const b = Array.from({length:N}, ()=>Array(N).fill(null));
+  let filled = 0;
+  const target = 30 + Math.floor(Math.random()*6); // 30-35 cells (~50%)
+  let guard = 0;
+  while (filled < target && guard++ < 500) {
+    const cells = SHAPES[Math.floor(Math.random()*SHAPES.length)];
+    const ch = CHARS[Math.floor(Math.random()*CHARS.length)];
+    const maxR = Math.max(...cells.map(c=>c[0])), maxC = Math.max(...cells.map(c=>c[1]));
+    const r0 = Math.floor(Math.random()*(N-maxR)), c0 = Math.floor(Math.random()*(N-maxC));
+    let ok = true;
+    for (const [dr,dc] of cells) if (b[r0+dr][c0+dc]) { ok=false; break; }
+    if (!ok) continue;
+    for (const [dr,dc] of cells) b[r0+dr][c0+dc] = ch;
+    if (anyFullLine(b)) { for (const [dr,dc] of cells) b[r0+dr][c0+dc] = null; continue; }
+    filled += cells.length;
+  }
+  return b;
+}
+// can the given pieces clear at least one line within `depth` placements? (solver for first tray)
+function canClearWithin(b, cellList, depth) {
+  if (depth<=0 || cellList.length===0) return false;
+  for (let i=0;i<cellList.length;i++) {
+    const cells = cellList[i];
+    const rest = cellList.slice(0,i).concat(cellList.slice(i+1));
+    for (let r=0;r<N;r++) for (let c=0;c<N;c++) {
+      let ok = true;
+      for (const [dr,dc] of cells) { const rr=r+dr, cc=c+dc; if (rr>=N||cc>=N||b[rr][cc]) { ok=false; break; } }
+      if (!ok) continue;
+      const nb = b.map(row=>row.slice());
+      for (const [dr,dc] of cells) nb[r+dr][c+dc] = 1;
+      if (anyFullLine(nb)) return true;
+      if (canClearWithin(nb, rest, depth-1)) return true;
+    }
+  }
+  return false;
+}
+function pickFirstTray(b) {
+  for (let t=0;t<60;t++) {
+    const cand = [newPiece(), newPiece(), newPiece()];
+    if (canClearWithin(b, cand.map(p=>p.cells), 3)) return cand;
+  }
+  for (let t=0;t<200;t++) {
+    const cand = [newPiece(), newPiece(), newPiece()];
+    if (cand.every(p=>canPlaceOn(b,p.cells))) return cand;
+  }
+  return [newPiece(), newPiece(), newPiece()];
+}
+function canPlaceOn(b, cells) {
+  for (let r=0;r<N;r++) for (let c=0;c<N;c++) {
+    let ok = true;
+    for (const [dr,dc] of cells) { const rr=r+dr, cc=c+dc; if (rr>=N||cc>=N||b[rr][cc]) { ok=false; break; } }
+    if (ok) return true;
+  }
+  return false;
+}
 function reset() {
-  board = Array.from({length:N}, ()=>Array(N).fill(null));
-  tray = [newPiece(), newPiece(), newPiece()];
-  score = 0; streak = 0; over = false; selected = -1; drag = null; clearFx = [];
-  buildTray(); updHud(); render(0);
+  board = genBoard();
+  tray = pickFirstTray(board);
+  score = 0; streak = 0; grace = 0; over = false; selected = -1; drag = null; pendingDrag = null; clearFx = [];
+  buildTray(); updHud();
 }
 function updHud() {
   document.getElementById('score').textContent = score;
@@ -472,6 +542,16 @@ function showCombo(html, ms) {
   clearTimeout(comboTimer);
   comboTimer = setTimeout(()=> comboBar.classList.remove('show'), ms||1300);
 }
+const LINES = { shion:'…悪くない', sumire:'さすがね', nozomi:'尊いっ!!', wataru:'へっ、やるじゃん', musume:'わぁ、すごい！' };
+let reactTimer = 0;
+function showReaction(ch) {
+  const el = document.getElementById('reaction');
+  document.getElementById('reactImg').src = IMGS[ch.id].src;
+  document.getElementById('reactText').textContent = LINES[ch.id] || '';
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(reactTimer);
+  reactTimer = setTimeout(()=> el.classList.remove('show'), 1450);
+}
 // ===== placement & clears =====
 function place(ti, r0, c0) {
   const p = tray[ti];
@@ -485,6 +565,7 @@ function place(ti, r0, c0) {
   const lines = rows.length + cols.length;
   if (lines>0) {
     streak++;
+    grace = 2; // two setup moves allowed before the combo ends
     const base = 100 * lines*(lines+1)/2;
     const pts = base * streak;
     score += pts;
@@ -497,10 +578,29 @@ function place(ti, r0, c0) {
     if (lines>=2) html += lines + 'ライン同時消し！ マルチコンボ！ +' + pts;
     else html += 'ライン消し +' + pts;
     if (streak>=2) html += ' <span class="streak">🔥 連続コンボ ×' + streak + '</span>';
-    showCombo(html, 1500);
+    showCombo(html, 1600);
+    // floating score popup at the cleared area
+    const wrap = document.getElementById('boardWrap');
+    const pop = document.createElement('div');
+    pop.className = 'pop' + (lines>=2||streak>=2 ? ' big' : '');
+    pop.textContent = '+' + pts;
+    const pr = rows.length? rows[0] : 3, pc = cols.length? cols[0] : 3;
+    pop.style.left = ((pc+0.5)/N*100) + '%';
+    pop.style.top = ((pr+0.5)/N*100) + '%';
+    wrap.appendChild(pop);
+    setTimeout(()=> pop.remove(), 1150);
+    // character reaction on big clears
+    if (lines>=2 || streak>=3) showReaction(p.ch);
   } else {
-    if (streak>=2) showCombo('コンボ終了…', 700);
-    streak = 0;
+    if (streak>0) {
+      grace--;
+      if (grace<0) {
+        if (streak>=2) showCombo('コンボ終了…', 700);
+        streak = 0; grace = 0;
+      } else {
+        showCombo('🔥 コンボ継続中 ×' + streak + ' <span class="streak">あと' + (grace+1) + '手以内に消せば継続</span>', 1200);
+      }
+    }
     sePlace();
   }
   if (score>best) { best = score; localStorage.setItem('oreueblocks_best', best); }
@@ -532,7 +632,7 @@ function drawCell(g, x, y, s, ch, alpha) {
   g.beginPath(); g.roundRect(x+2, y+2, s-4, (s-4)/2, r); g.fill();
   const im = IMGS[ch.id];
   if (im.complete && im.naturalWidth) {
-    const is = s*0.78;
+    const is = s*0.68;
     g.save();
     g.beginPath(); g.arc(x+s/2, y+s/2, is/2, 0, 7); g.clip();
     g.drawImage(im, x+(s-is)/2, y+(s-is)/2, is, is);
@@ -550,39 +650,58 @@ function wouldClear(cells, r0, c0) {
   for (let c=0;c<N;c++) { let f=true; for (let r=0;r<N;r++) if (!b[r][c]) f=false; if (f) for (let r=0;r<N;r++) set.add(r+','+c); }
   return set;
 }
-function render(now) {
+function render(dt, nowMs) {
   ctx.clearRect(0,0,640,640);
   // grid
   for (let r=0;r<N;r++) for (let c=0;c<N;c++) {
     ctx.fillStyle = (r+c)%2? '#fdf3e3':'#fffaf1';
     ctx.beginPath(); ctx.roundRect(c*CS+2, r*CS+2, CS-4, CS-4, 10); ctx.fill();
   }
-  // drag preview
+  // drag preview: lines that would clear pulse gold
   let clearSet = new Set();
   if (drag && drag.ok) clearSet = wouldClear(drag.piece.cells, drag.tr, drag.tc);
   for (let r=0;r<N;r++) for (let c=0;c<N;c++) {
     const ch = board[r][c];
-    if (ch) drawCell(ctx, c*CS, r*CS, CS, ch, clearSet.has(r+','+c)? 0.45:1);
+    if (ch) drawCell(ctx, c*CS, r*CS, CS, ch, 1);
+  }
+  if (clearSet.size) {
+    const pulse = 0.30 + 0.18*Math.sin(nowMs/110);
+    ctx.save(); ctx.fillStyle = 'rgba(255,176,0,' + pulse + ')';
+    for (const key of clearSet) {
+      const [r,c] = key.split(',').map(Number);
+      ctx.beginPath(); ctx.roundRect(c*CS+2, r*CS+2, CS-4, CS-4, 10); ctx.fill();
+    }
+    ctx.restore();
   }
   if (drag) {
-    const a = drag.ok? 0.85:0.4;
+    const a = drag.ok? 0.9:0.4;
     for (const [dr,dc] of drag.piece.cells) {
       const r=drag.tr+dr, c=drag.tc+dc;
       if (r>=0&&r<N&&c>=0&&c<N) drawCell(ctx, c*CS, r*CS, CS, drag.piece.ch, a);
     }
   }
-  // clear fx
+  // clear fx (time-based so speed never depends on loop count)
   clearFx = clearFx.filter(f=> f.t<1);
   for (const f of clearFx) {
-    f.t += 0.06;
+    f.t += dt*1.9;
     ctx.save(); ctx.globalAlpha = Math.max(0, 0.75*(1-f.t));
     ctx.fillStyle = '#ffd34d';
-    const s = CS*(0.4+0.6*f.t);
+    const s = CS*(0.4+0.6*Math.min(f.t,1));
     ctx.beginPath(); ctx.roundRect(f.c*CS+(CS-s)/2, f.r*CS+(CS-s)/2, s, s, 12); ctx.fill();
     ctx.restore();
   }
-  requestAnimationFrame(render);
 }
+// single render loop for the whole page lifetime (never restarted by reset)
+let rafStarted = false, lastTs = 0;
+window.__bbFrames = 0;
+function loop(ts) {
+  const dt = Math.min(0.05, lastTs? (ts-lastTs)/1000 : 0.016);
+  lastTs = ts;
+  window.__bbFrames++;
+  render(dt, ts);
+  requestAnimationFrame(loop);
+}
+function startLoop() { if (rafStarted) return; rafStarted = true; requestAnimationFrame(loop); }
 // ===== tray =====
 const trayEl = document.getElementById('tray');
 function buildTray() {
@@ -617,22 +736,12 @@ function boardPos(e) {
   const y = (e.clientY-rect.top) * (640/rect.height);
   return { x, y, c: Math.floor(x/CS), r: Math.floor(y/CS) };
 }
-function startDrag(ti, e) {
-  if (!started || over) return;
-  const p = tray[ti];
-  if (!p || p.used) return;
-  ac(); sePick();
-  selected = ti;
-  drag = { ti, piece:p, tr:-99, tc:-99, ok:false };
-  updDrag(e);
-  buildTray();
-}
 let dragGrab = { dr:0, dc:0 };
 function updDrag(e) {
   if (!drag) return;
   const pos = boardPos(e);
-  // lift the piece above the finger by ~1.3 cells
-  const lift = 1.3;
+  // lift the piece above the finger by ~1.15 cells
+  const lift = 1.15;
   drag.tc = Math.round(pos.c - dragGrab.dc);
   drag.tr = Math.round(pos.r - dragGrab.dr - lift);
   drag.ok = canPlaceAt(drag.piece.cells, drag.tr, drag.tc);
@@ -641,21 +750,37 @@ trayEl.addEventListener('pointerdown', e=>{
   const tcv = e.target.closest('canvas');
   if (!tcv) return;
   e.preventDefault();
+  if (!started || over) return;
   const ti = +tcv.dataset.ti;
   const p = tray[ti];
   if (!p || p.used) return;
+  ac(); sePick();
+  // measure BEFORE buildTray(): rebuilding replaces the canvas element and detaches the event target
   const rect = tcv.getBoundingClientRect();
   const maxR = Math.max(...p.cells.map(c=>c[0]))+1, maxC = Math.max(...p.cells.map(c=>c[1]))+1;
   dragGrab = { dr: (e.clientY-rect.top)/rect.height * maxR, dc: (e.clientX-rect.left)/rect.width * maxC };
-  startDrag(ti, e);
+  selected = ti;
+  buildTray();
+  // a tap only selects; the drag starts after the pointer actually moves
+  pendingDrag = { ti, x0:e.clientX, y0:e.clientY };
 });
-window.addEventListener('pointermove', e=>{ if (drag) updDrag(e); });
-window.addEventListener('pointerup', e=>{
-  if (!drag) return;
-  const d = drag; drag = null;
-  if (d.ok) { place(d.ti, d.tr, d.tc); }
-  else buildTray();
+window.addEventListener('pointermove', e=>{
+  if (pendingDrag && !drag) {
+    const dx = e.clientX-pendingDrag.x0, dy = e.clientY-pendingDrag.y0;
+    if (Math.hypot(dx,dy) > 12) {
+      const p = tray[pendingDrag.ti];
+      if (p && !p.used) { drag = { ti:pendingDrag.ti, piece:p, tr:-99, tc:-99, ok:false }; updDrag(e); }
+    }
+    return;
+  }
+  if (drag) updDrag(e);
 });
+window.addEventListener('pointerup', ()=>{
+  const d = drag;
+  drag = null; pendingDrag = null;
+  if (d && d.ok) place(d.ti, d.tr, d.tc);
+});
+window.addEventListener('pointercancel', ()=>{ drag = null; pendingDrag = null; });
 // tap mode: tap a tray piece to select, then tap board to place (top-left at tapped cell)
 cv.addEventListener('pointerdown', e=>{
   if (!started || over) return;
@@ -698,7 +823,7 @@ document.getElementById('ovToTitle').addEventListener('click', ()=>{
 document.addEventListener('contextmenu', e=> e.preventDefault());
 document.addEventListener('touchend', ()=>{ const s = window.getSelection(); if (s) s.removeAllRanges(); }, { passive:true });
 reset();
-requestAnimationFrame(render);
+startLoop();
 </script>
 </body>
 </html>
